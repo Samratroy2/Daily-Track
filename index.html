@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DailyTrack – Study & Work Planner</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>📘 DailyTrack</h1>
+  <div class="right">
+    <span id="who"></span>
+    <button id="bell" class="ghost" title="Enable reminders">🔔</button>
+    <button id="theme" class="ghost" title="Toggle dark mode">🌓</button>
+    <button id="logout" class="ghost hidden">Logout</button>
+  </div>
+</header>
+
+<main>
+  <section id="auth" class="card narrow hidden">
+    <h2 id="authTitle">Login</h2>
+    <input id="name" placeholder="Full name" class="hidden">
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password (min 6 chars)">
+    <button id="authBtn">Login</button>
+    <p class="muted"><a href="#" id="switch">New here? Create an account</a></p>
+    <p id="authErr" class="err"></p>
+  </section>
+
+  <section id="app" class="hidden">
+    <nav id="tabs" class="tabs"></nav>
+    <div id="view"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
