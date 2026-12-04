@@ -44,26 +44,20 @@ DailyTrack is a Firebase-powered web application designed to help users organize
 DailyTrack/
 │
 ├── index.html
-├── login.html
-├── register.html
-├── dashboard.html
-├── admin.html
+├── 404.html
 │
 ├── css/
 │   └── styles.css
 │
 ├── js/
-│   ├── firebase.js
-│   ├── auth.js
-│   ├── tasks.js
-│   ├── dashboard.js
-│   └── admin.js
+│   ├── app.js
+│   └── firebase.js
 │
 ├── functions/
-│
-├── assets/
+│   └── index.js
 │
 ├── .gitignore
+│
 └── README.md
 ```
 
@@ -168,7 +162,7 @@ It helps users maintain consistent routines, track their responsibilities, and m
 
 **Samrat Roy**
 
-- GitHub: [@Samratroy2](https://github.com/Samratroy2)
+- GitHub: [@Samratroy2](https://github.com/Samratroy2/Daily-Track)
 
 ---
 
