@@ -1,5 +1,5 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updateProfile} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updateProfile,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,collection,doc,setDoc,addDoc,updateDoc,deleteDoc,getDocs,getDoc,query,where,orderBy,limit,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
 
@@ -15,18 +15,41 @@ const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("show");setTi
 let me=null,isAdmin=false,tab="",tasks=[],prog={},editId=null,mode="login",prof={},notice=[],siteCfg={name:"DailyTrack"};
 
 // ---- theme ----
-document.documentElement.dataset.theme=localStorage.getItem("theme")||"light";
-$("theme").onclick=()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;try{localStorage.setItem("theme",t)}catch{}};
+const sv=(d,x="")=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICON={
+  sun:sv('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  moon:sv('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
+  bell:sv('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>'),
+  edit:sv('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  trash:sv('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>')
+};
+const LOGO='<svg class="logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)"/><path d="M9 16.5l4.5 4.5L23 11" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem("theme",t)}catch{}
+  $("theme").innerHTML=t==="dark"?ICON.sun:ICON.moon;$("theme").title=t==="dark"?"Switch to light mode":"Switch to dark mode"}
+let _t="light";try{_t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch{}
+setTheme(_t);$("theme").onclick=()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
+$("bell").innerHTML=ICON.bell;
 
 // ---- auth ----
-$("switch").onclick=e=>{e.preventDefault();mode=mode==="login"?"register":"login";
-  $("authTitle").textContent=$("authBtn").textContent=mode==="login"?"Login":"Create account";
-  $("name").classList.toggle("hidden",mode==="login");
-  $("switch").textContent=mode==="login"?"New here? Create an account":"Have an account? Login";};
-$("authBtn").onclick=async()=>{
-  $("authErr").textContent="";
+function setMode(m){mode=m;const L=m==="login";
+  $("tabLogin").classList.toggle("on",L);$("tabReg").classList.toggle("on",!L);
+  $("name").parentElement.classList.toggle("hidden",L);
+  $("authTitle").textContent=L?"Welcome back":"Create your account";
+  $("authSub").textContent=L?"Log in to continue to your dashboard.":"It takes less than a minute.";
+  $("authBtn").textContent=L?"Login":"Create account";
+  $("password").autocomplete=L?"current-password":"new-password";
+  $("forgot").classList.toggle("hidden",!L);$("authErr").textContent="";$("authOk").textContent="";}
+$("tabLogin").onclick=()=>setMode("login");$("tabReg").onclick=()=>setMode("register");
+$("pwToggle").onclick=()=>{const p=$("password"),show=p.type==="password";p.type=show?"text":"password";$("pwToggle").textContent=show?"Hide":"Show"};
+const niceErr=e=>({"auth/invalid-credential":"Incorrect email or password.","auth/wrong-password":"Incorrect email or password.","auth/user-not-found":"No account found with this email.",
+  "auth/invalid-email":"Please enter a valid email address.","auth/email-already-in-use":"This email is already registered. Try logging in.","auth/weak-password":"Password must be at least 6 characters.",
+  "auth/too-many-requests":"Too many attempts. Please wait a moment and try again.","auth/network-request-failed":"Network error. Check your connection."}[e.code]||String(e.message||e).replace("Firebase: ",""));
+async function submitAuth(){
+  $("authErr").textContent="";$("authOk").textContent="";
+  const e=$("email").value.trim(),p=$("password").value,btn=$("authBtn"),old=btn.textContent;
+  if(!e||!p)return $("authErr").textContent="Enter your email and password.";
+  btn.disabled=true;btn.textContent="Please wait…";
   try{
-    const e=$("email").value.trim(),p=$("password").value;
     if(mode==="login")await signInWithEmailAndPassword(auth,e,p);
     else{
       const n=$("name").value.trim()||e.split("@")[0];
@@ -34,13 +57,20 @@ $("authBtn").onclick=async()=>{
       await updateProfile(c.user,{displayName:n});
       await setDoc(doc(db,"users",c.user.uid),{name:n,email:e,role:"user",accountStatus:"active",createdAt:serverTimestamp(),lastLogin:serverTimestamp()});
     }
-  }catch(err){$("authErr").textContent=err.message.replace("Firebase: ","")}
-};
+  }catch(err){$("authErr").textContent=niceErr(err)}
+  btn.disabled=false;btn.textContent=old;
+}
+$("authBtn").onclick=submitAuth;
+["name","email","password"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter")submitAuth()}));
+$("forgot").onclick=async e=>{e.preventDefault();const em=$("email").value.trim();
+  if(!em)return $("authErr").textContent="Type your email above first, then click Forgot password.";
+  try{await sendPasswordResetEmail(auth,em);$("authErr").textContent="";$("authOk").textContent="Reset link sent — check your inbox (and spam folder)."}
+  catch(x){$("authOk").textContent="";$("authErr").textContent=niceErr(x)}};
 $("logout").onclick=()=>signOut(auth);
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function applySite(c){siteCfg={...siteCfg,...c};document.title=siteCfg.name;
-  document.querySelector(".top h1").innerHTML=(siteCfg.logo?`<img src="${esc(siteCfg.logo)}" height="24" alt="">`:"📘")+" "+esc(siteCfg.name)}
+  document.querySelector(".top h1").innerHTML=(siteCfg.logo?`<img src="${esc(siteCfg.logo)}" height="24" alt="">`:LOGO)+" <span>"+esc(siteCfg.name)+"</span>"}
 getDoc(doc(db,"settings","site")).then(x=>x.exists()&&applySite(x.data())).catch(()=>{});
 const deny=async m=>{await signOut(auth);$("authErr").textContent=m};
 onAuthStateChanged(auth,async u=>{
@@ -113,8 +143,7 @@ function taskRow(t,withBtn,hide){
   return `<div class="task ${rc}"><div><h4>${esc(t.title)}<span class="cat">${esc(t.category)}</span></h4>
   <div class="muted">${t12(t.startTime)} – ${t12(t.deadline)} · ${t.date}${s==="pending"?" · Deadline passed":""}${rc==="r-now"?" · Happening now":""}</div>
   ${t.description?`<div class="muted">${esc(t.description)}</div>`:""}</div>
-  <div>${hide?"":`<span class="badge ${s}">${label[s]}</span>`}
-  ${withBtn?`<button class="sm ghost" data-t="${t.id}">${s==="done"?"Mark Undone":"Mark Done"}</button>`:""}${withBtn?`<button class="sm ghost" data-edit="${t.id}">✎</button><button class="sm danger" data-del="${t.id}">🗑</button>`:""}</div></div>`;
+  <div class="acts">${hide?"":`<span class="badge ${s}">${label[s]}</span>`}${withBtn?`<button class="sm ${s==="done"?"ghost":"mark"}" data-t="${t.id}">${s==="done"?"↶ Undo":"✓ Mark done"}</button><button class="ibtn" data-edit="${t.id}" title="Edit">${ICON.edit}</button><button class="ibtn danger" data-del="${t.id}" title="Delete">${ICON.trash}</button>`:""}</div></div>`;
 }
 function summary(list){
   const c={done:0,pending:0,undone:0};list.forEach(t=>c[statusOf(t,prog[t.id])]++);
@@ -274,7 +303,7 @@ function addNote(id,msg,quiet){
 const allItems=()=>[...notice.map(a=>({kind:"admin",title:a.title,msg:a.message,important:a.important,ts:ms(a.createdAt)||Date.now()})),
   ...notes.map(n=>({kind:"work",msg:n.msg,ts:n.ts}))].sort((a,b)=>b.ts-a.ts);
 function updBadge(){const n=isAdmin||!me?0:allItems().filter(i=>i.ts>readAt).length;
-  $("bell").innerHTML="🔔"+(n?`<span class="nb">${n>9?"9+":n}</span>`:"")}
+  $("bell").innerHTML=ICON.bell+(n?`<span class="nb">${n>9?"9+":n}</span>`:"")}
 function drawPanel(){
   const items=allItems(),un=items.filter(i=>i.ts>readAt).length,p=$("npanel");
   const f=t=>new Date(t).toLocaleString([],{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});

@@ -4,28 +4,51 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DailyTrack – Study & Work Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <header class="top">
-  <h1>📘 DailyTrack</h1>
+  <h1><svg class="logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)"/><path d="M9 16.5l4.5 4.5L23 11" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg> <span>DailyTrack</span></h1>
   <div class="right">
     <span id="who"></span>
-    <button id="bell" class="ghost" title="Enable reminders">🔔</button>
-    <button id="theme" class="ghost" title="Toggle dark mode">🌓</button>
+    <button id="bell" class="ghost" title="Notifications">🔔</button>
+    <button id="theme" class="ghost" title="Toggle theme">🌓</button>
     <button id="logout" class="ghost hidden">Logout</button>
   </div>
 </header>
 
 <main>
-  <section id="auth" class="card narrow hidden">
-    <h2 id="authTitle">Login</h2>
-    <input id="name" placeholder="Full name" class="hidden">
-    <input id="email" type="email" placeholder="Email">
-    <input id="password" type="password" placeholder="Password (min 6 chars)">
-    <button id="authBtn">Login</button>
-    <p class="muted"><a href="#" id="switch">New here? Create an account</a></p>
-    <p id="authErr" class="err"></p>
+  <section id="auth" class="auth hidden">
+    <div class="auth-hero">
+      <h2>Plan your day.<br>Track your progress.</h2>
+      <p>Build routines, import your timetable and never miss a deadline.</p>
+      <ul class="feats">
+        <li>📅 Daily &amp; weekly routines with repeating tasks</li>
+        <li>📥 Import your timetable from PDF or Excel</li>
+        <li>📊 Streaks, charts and progress reports</li>
+        <li>🔔 Reminders when your work goes live</li>
+      </ul>
+      <div class="mock">
+        <b style="font-size:.8rem;opacity:.85">Today's routine</b>
+        <div><span>Python Practice</span><span class="b d">Done</span></div>
+        <div><span>Machine Learning</span><span class="b p">Pending</span></div>
+        <div><span>Java Practice</span><span class="b u">Undone</span></div>
+      </div>
+    </div>
+    <div class="auth-card card">
+      <div class="seg"><button id="tabLogin" class="on">Login</button><button id="tabReg">Create account</button></div>
+      <h2 id="authTitle">Welcome back</h2>
+      <p class="muted" id="authSub">Log in to continue to your dashboard.</p>
+      <div class="field hidden"><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><input id="name" placeholder="Full name" autocomplete="name"></div>
+      <div class="field"><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span><input id="email" type="email" placeholder="Email address" autocomplete="email"></div>
+      <div class="field pw"><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><input id="password" type="password" placeholder="Password (min 6 characters)" autocomplete="current-password"><button type="button" id="pwToggle" class="ghost">Show</button></div>
+      <div class="authrow"><a href="#" id="forgot">Forgot password?</a></div>
+      <button id="authBtn" class="wide">Login</button>
+      <p id="authErr" class="err"></p>
+      <p id="authOk" class="ok"></p>
+    </div>
   </section>
 
   <section id="app" class="hidden">
