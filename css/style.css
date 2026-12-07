@@ -115,3 +115,7 @@ button.mark{background:var(--done);padding:7px 12px;border-radius:9px;font-size:
 .authrow{display:flex;justify-content:flex-end;font-size:.85rem;margin:4px 0 14px}
 .wide{width:100%;padding:12px;font-size:1rem;border-radius:10px;font-weight:600}.ok{color:var(--done)}
 @media(max-width:800px){.auth{grid-template-columns:1fr;margin:12px 0}.auth-hero{padding:24px 22px}.mock,.feats{display:none}.auth-hero h2{font-size:1.5rem}.auth-card{padding:26px 22px}}
+
+.edt{min-width:560px}.edt td,.edt th{padding:4px 5px;white-space:nowrap}
+.edt input,.edt select{padding:7px 9px;margin:0;min-width:84px}.edt input[type=checkbox]{width:auto;min-width:0}
+.edt td:nth-child(2) input{min-width:150px}

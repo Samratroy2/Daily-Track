@@ -210,29 +210,47 @@ function adminBulk(){
   $("view").innerHTML=TT_HTML+`<div class="card"><h3>Bulk add tasks</h3>
   <p class="muted">One task per line (paste from Excel/CSV):<br><code>title,date,start,deadline,category,description</code><br>e.g. <code>Python Practice,${todayStr()},08:00,09:00,Coding,Loops</code></p>
   <label class="muted">Or upload an Excel/CSV file (columns in the same order; header row optional)<input id="xl" type="file" accept=".xlsx,.xls,.csv"></label>
-  <textarea id="bulk"></textarea><button id="go">Upload all</button></div>`;
+  <textarea id="bulk"></textarea><button id="pv">Preview &amp; edit</button><div id="bk_tbl"></div><button id="go" class="hidden">Upload all</button></div>`;
+  let rowsB=[];
+  const parseB=()=>$("bulk").value.split("\n").map(l=>l.trim()).filter(Boolean).map(r=>{
+    const[title,date,st,dl,cat,...rest]=r.split(",").map(x=>x.trim());
+    if(!title||!/^\d{4}-\d{2}-\d{2}$/.test(date||""))return null;
+    return{title,date,startTime:normT(st,"09:00"),deadline:normT(dl,"10:00"),category:cats.find(c=>c.toLowerCase()===(cat||"").toLowerCase())||"Other",description:rest.join(",")}}).filter(Boolean);
+  const opts=c=>cats.map(x=>`<option ${x===c?"selected":""}>${esc(x)}</option>`).join("");
+  const showB=()=>{
+    $("bk_tbl").innerHTML=rowsB.length?`<p class="muted" style="margin:12px 0 6px">Review and edit anything below, then upload.
+      Set all categories: <select id="bk_all" style="width:auto;display:inline-block">${opts("")}</select> <button id="bk_apply" class="sm ghost">Apply</button></p>
+    <div style="overflow-x:auto"><table class="edt"><tr><th></th><th>Title</th><th>Date</th><th>Start</th><th>Deadline</th><th>Category</th><th>Description</th></tr>
+    ${rowsB.map((r,i)=>`<tr><td><button class="ibtn danger" data-rm="${i}" title="Remove">${ICON.trash}</button></td>
+      <td><input data-i="${i}" data-f="title" value="${esc(r.title)}"></td><td><input type="date" data-i="${i}" data-f="date" value="${r.date}"></td>
+      <td><input type="time" data-i="${i}" data-f="startTime" value="${r.startTime}"></td><td><input type="time" data-i="${i}" data-f="deadline" value="${r.deadline}"></td>
+      <td><select data-i="${i}" data-f="category">${opts(r.category)}</select></td><td><input data-i="${i}" data-f="description" value="${esc(r.description)}"></td></tr>`).join("")}</table></div>`
+      :'<p class="muted">No valid rows found. Each line needs at least a title and a date like 2026-12-07.</p>';
+    $("go").classList.toggle("hidden",!rowsB.length);$("go").textContent=`Upload ${rowsB.length} tasks`;
+    $("bk_tbl").querySelectorAll("[data-f]").forEach(el=>el.onchange=()=>{rowsB[+el.dataset.i][el.dataset.f]=el.value});
+    $("bk_tbl").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{rowsB.splice(+b.dataset.rm,1);showB()});
+    const ap=$("bk_apply");if(ap)ap.onclick=()=>{const v=$("bk_all").value;rowsB.forEach(r=>r.category=v);showB()};
+  };
+  $("pv").onclick=()=>{rowsB=parseB();showB()};
   $("xl").onchange=async e=>{
     const f=e.target.files[0];if(!f)return;
     try{
       const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true});
       const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,dateNF:"yyyy-mm-dd"});
-      const out=rows.filter(r=>r[0]&&String(r[0]).toLowerCase()!=="title")
-        .map(r=>[r[0],r[1],normT(r[2],""),normT(r[3],""),r[4]||"",String(r[5]||"").replace(/[\r\n]+/g," ")].join(","));
-      $("bulk").value=out.join("\n");toast(`${out.length} rows loaded — review, then Upload`);
+      $("bulk").value=rows.filter(r=>r[0]&&String(r[0]).toLowerCase()!=="title")
+        .map(r=>[r[0],r[1],normT(r[2],""),normT(r[3],""),r[4]||"",String(r[5]||"").replace(/[\r\n]+/g," ")].join(",")).join("\n");
+      rowsB=parseB();showB();toast(`${rowsB.length} rows loaded — review, then upload`);
     }catch(x){toast("Could not read file: "+x.message)}
   };
   $("go").onclick=async()=>{
-    const rows=$("bulk").value.split("\n").map(l=>l.trim()).filter(Boolean);
-    const b=writeBatch(db);let n=0;
-    for(const r of rows){
-      const[title,date,startTime,deadline,cat,...rest]=r.split(",").map(x=>x.trim());
-      if(!title||!/^\d{4}-\d{2}-\d{2}$/.test(date||""))continue;
-      const category=cats.find(c=>c.toLowerCase()===(cat||"").toLowerCase())||"Other";
-      b.set(doc(tcol()),{title,date,startTime:normT(startTime,"09:00"),deadline:normT(deadline,"10:00"),category,description:rest.join(","),status:"undone",recurring:"none",createdAt:serverTimestamp()});n++;
-    }
-    if(!n)return toast("No valid rows found");
-    if(n>500)return toast("Max 500 rows at once");
-    await b.commit();await loadData();toast(`${n} tasks added`);tab="tasks";render();
+    if(!rowsB.length)return;
+    const bad=rowsB.find(r=>!r.title.trim()||!r.date||r.deadline<=r.startTime);
+    if(bad)return toast(`Check "${bad.title||"a row"}": it needs a title, a date and a deadline after the start time`);
+    try{
+      for(let i=0;i<rowsB.length;i+=450){const b=writeBatch(db);
+        rowsB.slice(i,i+450).forEach(r=>b.set(doc(tcol()),{...r,status:"undone",recurring:"none",createdAt:serverTimestamp()}));await b.commit()}
+      await loadData();toast(`${rowsB.length} tasks added`);tab="tasks";render();
+    }catch(x){toast(x.message)}
   };
 }
 // ================= v2 additions =================
@@ -371,16 +389,26 @@ async function pdfGrid(file){
     const hdr=lines[hi].it.sort((a,b)=>a.x-b.x),days=hdr.filter(i=>isDayName(i.s));
     const per=hdr.find(i=>!isDayName(i.s)&&i.x<days[0].x);
     const anchors=[{k:-1,c:per?per.c:days[0].c-120},...days.map(i=>({k:dayNum(i.s),c:i.c}))];
-    let last=null;
-    lines.slice(hi+1).forEach(l=>{
+    const L=lines.slice(hi+1).map(l=>{
       const cells={},ends={};
       l.it.sort((a,b)=>a.x-b.x).forEach(i=>{
         const a=anchors.reduce((m,n)=>Math.abs(n.c-i.c)<Math.abs(m.c-i.c)?n:m);
         const sep=cells[a.k]&&i.x-ends[a.k]>=i.h*0.2?" ":"";
         cells[a.k]=(cells[a.k]||"")+sep+i.s;ends[a.k]=i.e});
-      if(cells[-1]){last={period:cells[-1],days:{}};out.push(last)}else if(!last)return;
-      for(const k in cells)if(k!=="-1")last.days[k]=((last.days[k]||"")+" "+cells[k]).trim();
+      return{y:l.y,cells};
     });
+    // a row = period text, which may wrap onto several nearby lines (e.g. "10:30 AM –" / "12:30 PM")
+    const rows=[];
+    L.forEach(l=>{if(!l.cells[-1])return;const r=rows[rows.length-1];
+      if(r&&r.ys[r.ys.length-1]-l.y<22){r.ys.push(l.y);r.per.push(l.cells[-1]);r.lines.push(l)}
+      else rows.push({ys:[l.y],per:[l.cells[-1]],lines:[l]})});
+    L.forEach(l=>{if(l.cells[-1]||!rows.length)return;
+      let b=rows[0],bd=1e9;
+      rows.forEach(r=>{const d=Math.abs(r.ys.reduce((x,y)=>x+y,0)/r.ys.length-l.y);if(d<bd){bd=d;b=r}});
+      b.lines.push(l)});
+    rows.forEach(r=>{const dd={};
+      r.lines.sort((a,b)=>b.y-a.y).forEach(l=>{for(const k in l.cells)if(k!=="-1")dd[k]=((dd[k]||"")+" "+l.cells[k]).trim()});
+      out.push({period:r.per.join(" "),days:dd})});
   }
   return out;
 }
@@ -399,6 +427,7 @@ function gridToSlots(grid){
 }
 
 // ===== topic plan (dates down the side, subjects across) =====
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
 const norm=s=>String(s).toLowerCase().replace(/\(.*?\)/g," ").replace(/[^a-z0-9]+/g," ").trim();
 const subjMatch=(a,b)=>{a=norm(a);b=norm(b);return!!a&&!!b&&(a.includes(b)||b.includes(a))};
 const serialDate=n=>{const d=new Date(Date.UTC(1899,11,30)+Math.round(n)*864e5);return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`};
@@ -406,6 +435,7 @@ function anyDate(v){
   if(typeof v==="number"&&v>20000)return serialDate(v);
   const s=String(v==null?"":v).trim();let m;
   if(m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
+  if(m=s.match(/^(\d{1,2})[- ]([A-Za-z]{3})[a-z]*[- ,]*(\d{4})/)){const mo=MON[m[2].toLowerCase()];if(mo)return `${m[3]}-${pad(mo)}-${pad(+m[1])}`}
   if(m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/))return `${m[3]}-${pad(+m[2])}-${pad(+m[1])}`;
   return null;
 }
@@ -434,12 +464,48 @@ function buildOps(slots,plan,from,to,tasks){
   return{adds,upd};
 }
 
+// ===== topic plan from a PDF (tables of "Subject (CODE)" with one topic per day) =====
+async function pdfLines(file){
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,out=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const tc=await(await pdf.getPage(p)).getTextContent();
+    const its=tc.items.filter(i=>i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],e:i.transform[4]+i.width,h:i.height||10,y:i.transform[5]}));
+    its.sort((a,b)=>b.y-a.y||a.x-b.x);
+    const lines=[];its.forEach(i=>{const l=lines[lines.length-1];if(l&&Math.abs(l.y-i.y)<3)l.it.push(i);else lines.push({y:i.y,it:[i]})});
+    lines.forEach(l=>{let t="",e=null;l.it.sort((a,b)=>a.x-b.x).forEach(i=>{t+=(e!==null&&i.x-e>=i.h*0.2?" ":"")+i.s;e=i.e});out.push(t)});
+  }
+  return out;
+}
+const P_DATE=/^(\d{1,2})-([A-Za-z]{3})-(\d{4})\b\s*(.*)$/;
+const P_HDR=/^(?:Date\s+)?(.+?\((?=[A-Z0-9 -]*\d)[A-Z]{2,5}[- ]?[A-Z0-9]{2,}\))\s*$/;
+const P_START=/^(U\d+\s*\(|Revision:|PYQ Practice:|Weak Topic Drill:|Mock Test:|Final |Rapid Skim:)/;
+function planFromLines(lines,startDate){
+  const blocks=[];let cur=null,ent=null,m;
+  lines.forEach(raw=>{let line=raw.trim();if(!line)return;
+    if(!P_START.test(line)&&(m=line.match(P_HDR))){cur={name:m[1].trim(),entries:[],dates:[]};blocks.push(cur);ent=null;return}
+    if(!cur)return;
+    if(m=line.match(P_DATE)){cur.dates.push(`${m[3]}-${pad(MON[m[2].toLowerCase()]||1)}-${pad(+m[1])}`);line=(m[4]||"").trim();if(!line)return}
+    if(P_START.test(line)){ent={text:line};cur.entries.push(ent);return}
+    if(ent)ent.text+=(/-$/.test(ent.text)?"":" ")+line;
+  });
+  // topics are matched to dates by position: the first table that lists dates gives the date sequence
+  const dl=(blocks.find(b=>b.dates.length)||{dates:[]}).dates,dates={},subjects=[];
+  blocks.forEach(b=>{if(!b.entries.length)return;subjects.push(b.name);
+    b.entries.forEach((e,i)=>{
+      const d=i<dl.length?dl[i]:dl.length?addDays(dl[dl.length-1],i-dl.length+1):addDays(startDate,i);
+      (dates[d]=dates[d]||{})[b.name]=e.text.replace(/\s+/g," ").trim()})});
+  const ds=Object.keys(dates).sort();
+  return ds.length?{dates,subjects,min:ds[0],max:ds[ds.length-1],assumed:!dl.length}:null;
+}
+const pdfPlan=async(file,startDate)=>planFromLines(await pdfLines(file),startDate);
+
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const TT_HTML=`<div class="card"><h3>Build routine: timetable + daily topics</h3>
   <p class="muted">1) Weekly timetable (PDF or Excel grid) repeats on matching weekdays.<br>2) Optional topic plan (Excel: dates down the side, subjects across) adds each day's topic to that subject's task. You can use either one alone or both together.</p>
   <label class="muted"><b>Step 1</b> — upload the subject timetable (decides which subject/work happens at which time)<input id="tt" type="file" accept=".pdf,.xlsx,.xls,.csv"></label>
   <div id="tt_prev" style="overflow-x:auto"></div>
-  <label class="muted"><b>Step 2</b> — upload the daily Excel (decides the description of the work each day)<input id="tt_plan" type="file" accept=".xlsx,.xls,.csv"></label>
+  <div id="tt_edit"></div>
+  <label class="muted"><b>Step 2</b> — upload the daily topics, Excel or PDF (decides the description of the work each day)<input id="tt_plan" type="file" accept=".pdf,.xlsx,.xls,.csv"></label>
   <div id="plan_prev"></div>
   <div class="grid"><label class="muted">Step 3 — routine from<input id="tt_from" type="date"></label><label class="muted">To<input id="tt_to" type="date"></label></div>
   <button id="tt_go" class="hidden">Create tasks</button></div>`;
@@ -451,9 +517,26 @@ function ttInit(){
   const planPrev=()=>{
     if(!ttPlan){$("plan_prev").innerHTML="";return}
     const titles=[...new Set(ttSlots.map(s=>s.title))];
-    $("plan_prev").innerHTML=`<p class="muted">${Object.keys(ttPlan.dates).length} days (${ttPlan.min} → ${ttPlan.max}).</p><table>
+    $("plan_prev").innerHTML=`<p class="muted">${Object.keys(ttPlan.dates).length} days (${ttPlan.min} → ${ttPlan.max}).${ttPlan.assumed?" No dates were found, so topics are placed one per day starting from the From date.":""}</p><table>
       ${ttPlan.subjects.map(n=>{const m=titles.filter(t=>subjMatch(n,t));
         return `<tr><td>${esc(n)}</td><td>${m.length?"✓ "+esc(m.join(", ")):ttSlots.length?'<span class="err">no timetable match</span>':"will get a default 1-hour slot"}</td></tr>`}).join("")}</table>`;
+  };
+  const ttEdit=()=>{
+    const box=$("tt_edit");
+    if(!ttSlots.length){box.innerHTML="";return}
+    const names=[...new Set(ttSlots.map(s=>s.title))],dn=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+    const opts=c=>cats.map(x=>`<option ${x===c?"selected":""}>${esc(x)}</option>`).join("");
+    box.innerHTML=`<h4 style="margin:14px 0 6px">Edit before creating</h4>
+    <div style="overflow-x:auto"><table class="edt"><tr><th>Use</th><th>Subject (rename)</th><th>Category</th></tr>
+    ${names.map((n,i)=>{const sl=ttSlots.filter(s=>s.title===n);return `<tr><td><input type="checkbox" data-use="${i}" ${sl.some(s=>!s.off)?"checked":""}></td><td><input data-ren="${i}" value="${esc(n)}"></td><td><select data-cat="${i}">${opts(sl[0].category)}</select></td></tr>`}).join("")}</table></div>
+    <details style="margin-top:10px"><summary class="muted">Edit individual time slots</summary><div style="overflow-x:auto"><table class="edt"><tr><th></th><th>Day</th><th>Subject</th><th>Start</th><th>End</th></tr>
+    ${ttSlots.map((s,i)=>`<tr style="${s.off?"opacity:.45":""}"><td><button class="ibtn danger" data-sdel="${i}" title="Remove slot">${ICON.trash}</button></td><td>${dn[s.day]}</td><td>${esc(s.title)}</td><td><input type="time" data-st="${i}" value="${s.start}"></td><td><input type="time" data-en="${i}" value="${s.end}"></td></tr>`).join("")}</table></div></details>`;
+    const ch=(sel,fn)=>box.querySelectorAll(sel).forEach(el=>el.onchange=()=>fn(el));
+    ch("[data-use]",el=>{const n=names[+el.dataset.use];ttSlots.forEach(s=>{if(s.title===n)s.off=!el.checked});ttEdit()});
+    ch("[data-ren]",el=>{const n=names[+el.dataset.ren],v=el.value.trim();if(v)ttSlots.forEach(s=>{if(s.title===n)s.title=v});ttEdit();planPrev()});
+    ch("[data-cat]",el=>{const n=names[+el.dataset.cat];ttSlots.forEach(s=>{if(s.title===n)s.category=el.value})});
+    ch("[data-st]",el=>{ttSlots[+el.dataset.st].start=el.value});ch("[data-en]",el=>{ttSlots[+el.dataset.en].end=el.value});
+    box.querySelectorAll("[data-sdel]").forEach(b=>b.onclick=()=>{ttSlots.splice(+b.dataset.sdel,1);ttEdit();planPrev();showGo()});
   };
   f.onchange=async e=>{
     const file=e.target.files[0];if(!file)return;
@@ -474,15 +557,21 @@ function ttInit(){
         ${grid.map(g=>{const p=parsePeriod(g.period);
           return `<tr><td>${p?t12(p.start)+" – "+t12(p.end):`<span class="err">${esc(g.period)} ?</span>`}</td>${order.map(k=>`<td>${esc(g.days[k]||"")}</td>`).join("")}</tr>`}).join("")}</table>
         <p class="muted">${ttSlots.length} slots per week found.${r.bad.length?` Skipped unreadable periods: ${esc(r.bad.join(", "))}.`:""}</p>`;
-    }catch(x){ttSlots=[];$("tt_prev").innerHTML=`<p class="err">${esc(x.message)}</p>`}
-    planPrev();showGo();
+    }catch(x){ttSlots=[];$("tt_edit").innerHTML="";$("tt_prev").innerHTML=`<p class="err">${esc(x.message)}</p>`}
+    ttEdit();planPrev();showGo();
   };
   $("tt_plan").onchange=async e=>{
     const file=e.target.files[0];if(!file)return;
     try{
-      const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});
-      ttPlan=parsePlan(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true}));
-      if(!ttPlan)throw new Error("No dates found in the first column.");
+      if(/\.pdf$/i.test(file.name)){
+        if(!window.pdfjsLib)throw new Error("PDF reader did not load — check your internet connection");
+        ttPlan=await pdfPlan(file,$("tt_from").value||todayStr());
+        if(!ttPlan)throw new Error("No topics found in this PDF.");
+      }else{
+        const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});
+        ttPlan=parsePlan(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true}));
+        if(!ttPlan)throw new Error("No dates found in the first column.");
+      }
       $("tt_from").value=ttPlan.min;$("tt_to").value=ttPlan.max;
     }catch(x){ttPlan=null;$("plan_prev").innerHTML=`<p class="err">${esc(x.message)}</p>`;showGo();return}
     planPrev();showGo();
@@ -490,7 +579,10 @@ function ttInit(){
   $("tt_go").onclick=async()=>{
     const from=$("tt_from").value,to=$("tt_to").value;
     if(!from||!to||to<from)return toast("Check the date range");
-    const{adds,upd}=buildOps(ttSlots,ttPlan,from,to,tasks);
+    const act=ttSlots.filter(s=>!s.off);
+    if(ttSlots.length&&!act.length)return toast("All subjects are turned off");
+    if(act.some(s=>s.end<=s.start))return toast("A slot's end time must be after its start time");
+    const{adds,upd}=buildOps(act,ttPlan,from,to,tasks);
     if(!adds.length&&!upd.length)return toast("Nothing new to add (already exists?)");
     if(!confirm(`Create ${adds.length} tasks and add topics to ${upd.length} existing tasks (${from} → ${to})?`))return;
     try{
